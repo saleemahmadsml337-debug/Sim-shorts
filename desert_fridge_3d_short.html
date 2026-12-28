@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Desert Fridge 3D Short</title>
+<style>
+  *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#d9a45f;font-family:Arial,sans-serif}
+  #stage{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #vignette{position:fixed;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(27,18,10,.24),transparent 22%,transparent 72%,rgba(27,18,10,.36))}
+  #caption{position:fixed;left:7%;right:7%;bottom:11%;text-align:center;color:#fff;font-weight:800;font-size:clamp(19px,5.4vw,32px);line-height:1.12;letter-spacing:.2px;text-shadow:0 3px 12px #402411,0 1px 3px #402411;pointer-events:none}
+  #chapter{position:fixed;top:5%;left:0;right:0;text-align:center;color:#fff;font-size:12px;font-weight:800;letter-spacing:3px;text-transform:uppercase;text-shadow:0 2px 8px #5a351d}
+  #bar{position:fixed;left:8%;right:8%;bottom:5%;height:4px;background:#ffffff55;border-radius:8px;overflow:hidden}
+  #fill{height:100%;width:0;background:#fff;border-radius:8px}
+  #controls{position:fixed;top:12px;right:12px;display:flex;gap:8px}
+  button{border:0;border-radius:20px;background:#ffffffdd;color:#50321d;font-weight:700;padding:9px 13px}
+  #hint{position:fixed;top:12px;left:12px;color:#fff;font-size:11px;text-shadow:0 1px 5px #50321d}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+</script>
+</head>
+<body>
+<canvas id="stage"></canvas><div id="vignette"></div>
+<div id="chapter">A TINY DESERT INVENTION</div>
+<div id="caption">If you drop a clay pot on dry sand...</div>
+<div id="bar"><div id="fill"></div></div>
+<div id="hint">DESERT FRIDGE • 3D STORY</div>
+<div id="controls"><button id="restart">Restart</button><button id="pause">Pause</button></div>
+<script type="module">
+import * as THREE from 'three';
+
+const canvas=document.querySelector('#stage');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.15;
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color('#e8b875');
+scene.fog=new THREE.Fog('#e8b875',13,30);
+const camera=new THREE.PerspectiveCamera(34,innerWidth/innerHeight,.1,100);
+camera.position.set(7.8,7.0,11.5);
+camera.lookAt(0,1.25,0);
+
+scene.add(new THREE.HemisphereLight('#fff0d3','#8a5831',2.0));
+const sun=new THREE.DirectionalLight('#fff0d0',3.1);
+sun.position.set(-5,10,7);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
+sun.shadow.camera.left=-9;sun.shadow.camera.right=9;sun.shadow.camera.top=9;sun.shadow.camera.bottom=-9;
+scene.add(sun);
+
+const mat=(color,roughness=.9,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
+const clay=mat('#b95f37'),clayLight=mat('#d17a4d'),darkClay=mat('#773b27'),sand=mat('#dca45e'),wetSand=mat('#80633d'),water= new THREE.MeshStandardMaterial({color:'#6da9b3',roughness:.28,transparent:true,opacity:.72}),brick=mat('#9b5439'),cloth=mat('#d8d0ad'),wood=mat('#78502e'),leaf=mat('#6f7f43'),lemonMat=mat('#f4d447'),milkMat=mat('#f3eee0'),goatMat=mat('#e8dfc9'),hornMat=mat('#554638'),black=mat('#241f1a'),eyeMat=mat('#fff4dd');
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(200,200),sand);ground.rotation.x=-Math.PI/2;ground.position.y=-.12;ground.receiveShadow=true;scene.add(ground);
+
+// Small dunes and rocks make the set feel like a place, not a blank stage.
+for(let i=0;i<28;i++){
+ const r=.25+Math.random()*.75;
+ const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(r,1),i%3===0?mat('#b9824d'):sand);
+ rock.position.set((Math.random()-.5)*22,r*.25-0.03,-5-Math.random()*14);
+ rock.scale.y=.35;rock.castShadow=true;rock.receiveShadow=true;scene.add(rock);
+}
+for(let i=0;i<9;i++){
+ const dune=new THREE.Mesh(new THREE.SphereGeometry(1,20,12),mat('#e6b36e'));
+ dune.position.set((i-4)*4,-.35,-10-Math.random()*3);dune.scale.set(3,1,2);scene.add(dune);
+}
+
+const rig=new THREE.Group();scene.add(rig);
+function addMesh(parent,geo,material,pos=[0,0,0],scale=[1,1,1]){
+ const m=new THREE.Mesh(geo,material);m.position.set(...pos);m.scale.set(...scale);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;
+}
+function makePot(parent,scale=1,y=0,material=clay){
+ const g=new THREE.Group();g.position.y=y;g.scale.setScalar(scale);parent.add(g);
+ const profile=[
+  new THREE.Vector2(.34,0),new THREE.Vector2(.48,.08),new THREE.Vector2(.63,.28),
+  new THREE.Vector2(.72,.62),new THREE.Vector2(.68,.92),new THREE.Vector2(.55,1.16),
+  new THREE.Vector2(.39,1.28),new THREE.Vector2(.38,1.35),new THREE.Vector2(.47,1.39)
+ ];
+ const body=addMesh(g,new THREE.LatheGeometry(profile,48),material);
+ body.castShadow=true;
+ const rim=addMesh(g,new THREE.TorusGeometry(.43,.065,10,48),clayLight,[0,1.37,0]);rim.rotation.x=Math.PI/2;
+ const inside=addMesh(g,new THREE.CylinderGeometry(.35,.35,.025,40),darkClay,[0,1.19,0]);
+ return g;
+}
+const outer=makePot(rig,1,0,clay);outer.position.set(0,0,0);
+const inner=makePot(rig,.68,.12,clayLight);inner.position.set(0,0,0);
+inner.visible=false;
+
+// Dust puff particles
+const dustGroup=new THREE.Group();scene.add(dustGroup);
+for(let i=0;i<22;i++){const p=addMesh(dustGroup,new THREE.SphereGeometry(.07+Math.random()*.1,8,8),mat('#eac18b'),[(Math.random()-.5)*1.6,Math.random()*.8,(Math.random()-.5)*1.6]);p.userData.seed=Math.random()*6.28;}
+dustGroup.position.set(0,.2,0);dustGroup.visible=false;
+
+// Wet sand ring represented by a thick annular cylinder.
+const sandRing=addMesh(rig,new THREE.CylinderGeometry(.56,.56,1.03,48,1,true),wetSand,[0,.69,0]);sandRing.visible=false;
+const waterDrops=new THREE.Group();rig.add(waterDrops);
+for(let i=0;i<18;i++){const d=addMesh(waterDrops,new THREE.SphereGeometry(.035,8,8),water,[Math.cos(i)*.61,.2+(i%5)*.18,Math.sin(i)*.61]);d.userData.phase=i*.7;}
+waterDrops.visible=false;
+
+// cloth lid
+const clothGroup=new THREE.Group();rig.add(clothGroup);
+const clothMesh=addMesh(clothGroup,new THREE.CylinderGeometry(.53,.58,.09,48),cloth,[0,1.55,0]);
+const clothEdge=addMesh(clothGroup,new THREE.TorusGeometry(.54,.045,8,48),cloth,[0,1.52,0]);clothEdge.rotation.x=Math.PI/2;
+clothGroup.visible=false;
+
+// bricks
+const brickGroup=new THREE.Group();rig.add(brickGroup);
+for(let i=0;i<4;i++){const a=i*Math.PI/2;const b=addMesh(brickGroup,new THREE.BoxGeometry(.72,.22,.42),brick,[Math.cos(a)*.72,-.05,Math.sin(a)*.72]);b.rotation.y=-a;}
+brickGroup.visible=false;
+
+// clay seal around bottom
+const gasket=addMesh(rig,new THREE.TorusGeometry(.73,.07,10,48),clayLight,[0,.08,0]);gasket.rotation.x=Math.PI/2;gasket.visible=false;
+
+// canopy poles and roof
+const canopy=new THREE.Group();rig.add(canopy);
+for(const x of [-1.15,1.15])for(const z of [-.8,.8]){const pole=addMesh(canopy,new THREE.CylinderGeometry(.045,.06,2.1,8),wood,[x,1.05,z]);}
+const roof=addMesh(canopy,new THREE.BoxGeometry(2.9,.12,2.2),cloth,[0,2.12,0]);roof.rotation.z=-.04;
+canopy.visible=false;
+
+// lemon and milk
+const food=new THREE.Group();rig.add(food);
+const lemon=addMesh(food,new THREE.SphereGeometry(.22,20,14),lemonMat,[-.25,.45,.1],[1.35,.72,.72]);lemon.rotation.z=.4;
+const bottle=addMesh(food,new THREE.CylinderGeometry(.13,.16,.62,20),milkMat,[.27,.45,.05]);addMesh(food,new THREE.CylinderGeometry(.07,.07,.1,16),clayLight,[.27,.81,.05]);
+food.visible=false;
+
+// A simple friendly low-poly goat, built from primitives.
+const goat=new THREE.Group();scene.add(goat);goat.position.set(2.1,0,2.1);goat.visible=false;
+addMesh(goat,new THREE.SphereGeometry(.48,16,12),goatMat,[0,.85,0],[1.35,.85,.75]);
+addMesh(goat,new THREE.SphereGeometry(.29,16,12),goatMat,[.48,1.18,.02],[.85,1.05,.8]);
+const muzzle=addMesh(goat,new THREE.SphereGeometry(.17,12,10),milkMat,[.68,1.04,.02],[1,.72,.8]);
+for(const x of [-.23,.35]){const leg=addMesh(goat,new THREE.CylinderGeometry(.065,.08,.55,8),goatMat,[x,.34,.0]);}
+for(const z of [-.22,.22]){
+ const ear=addMesh(goat,new THREE.ConeGeometry(.11,.42,8),goatMat,[.42,1.47,z]);ear.rotation.z=-.8;
+ const horn=addMesh(goat,new THREE.ConeGeometry(.075,.36,8),hornMat,[.28,1.58,z]);horn.rotation.z=-.35;
+ const eye=addMesh(goat,new THREE.SphereGeometry(.045,10,8),black,[.69,1.3,z*1.2]);
+}
+goat.userData.head=goat.children[1];
+
+// Sun
+const sunBall=addMesh(scene,new THREE.SphereGeometry(.55,24,16),lemonMat,[-5,7,-9]);sunBall.material.emissive=new THREE.Color('#f5a52e');sunBall.material.emissiveIntensity=.45;
+
+// Animation timeline. The whole story runs for 50 seconds.
+const duration=50;
+const captions=[
+ [0,4.3,"If you drop a clay pot on dry sand...","THE START"],
+ [4.3,8.0,"But the sun bakes it dry.","THE PROBLEM"],
+ [8,11.4,"So you set a smaller pot inside it.","INNER CHAMBER"],
+ [11.4,14.2,"This is an inner chamber.",""],
+ [14.2,17.1,"But hot air still leaks in.","THE PROBLEM"],
+ [17.1,20.5,"So you pack wet sand in the gap.","EVAPORATIVE LAYER"],
+ [20.5,23.2,"This is the evaporative layer.",""],
+ [23.2,26.4,"But dry wind steals the water fast.","THE PROBLEM"],
+ [26.4,29.4,"So you stretch a damp cloth over the top.","LID"],
+ [29.4,32.3,"But heat sneaks up from the floor.","THE PROBLEM"],
+ [32.3,35.0,"So you raise the pots on bricks.",""],
+ [35,37.6,"But the wet sand still drips. So you seal the bottom rim with clay.","GASKET"],
+ [37.6,40.1,"This is a gasket. So you add a shade cover above it.","CANOPY"],
+ [40.1,43.2,"But it still feels cramped. That tiny gap is not a mistake.","THE SECRET"],
+ [43.2,47.0,"Water moves outward through the clay and cools the inside as it dries.","EVAPORATION"],
+ [47,50,"Add a lemon, a bottle of milk, and a confused goat. Congratulations. You built a desert fridge.","SUCCESS"]
+];
+function smooth(a,b,t){t=THREE.MathUtils.clamp((t-a)/(b-a),0,1);return t*t*(3-2*t)}
+function showAt(t){
+ const c=captions.find(x=>t>=x[0]&&t<x[1])||captions[captions.length-1];
+ document.querySelector('#caption').textContent=c[2];
+ document.querySelector('#chapter').textContent=c[3]||'';
+ document.querySelector('#fill').style.width=(t/duration*100)+'%';
+}
+let start=performance.now(),paused=false,pausedAt=0,elapsed=0;
+function animate(now){
+ requestAnimationFrame(animate);
+ if(!paused)elapsed=((now-start)/1000)%duration;
+ const t=elapsed;
+ showAt(t);
+ // Gentle camera drift, then a closer view of the build.
+ camera.position.x=7.8+Math.sin(t*.13)*.35;
+ camera.position.y=7.0+Math.sin(t*.17)*.18;
+ camera.lookAt(0,1.1,0);
+ rig.rotation.y=Math.sin(t*.22)*.035;
+ // Pot drops in at the beginning with a little dust.
+ const drop=1-smooth(0,1.2,t);
+ outer.position.y=-.2+drop*2.1;
+ dustGroup.visible=t<2.2;
+ dustGroup.children.forEach((p,i)=>{p.position.y=.2+((t*1.8+p.userData.seed)%1.5);p.scale.setScalar(.7+Math.sin(t*5+i)*.25);});
+ // Build reveal sequence
+ inner.visible=t>8;
+ inner.scale.setScalar(.68*(.82+.18*smooth(8,9.2,t)));
+ sandRing.visible=t>17;
+ sandRing.scale.y=smooth(17,18.5,t);
+ waterDrops.visible=t>17;
+ waterDrops.children.forEach(d=>{d.position.y=.15+((t*.45+d.userData.phase)%1.05);d.material=water;});
+ clothGroup.visible=t>26;
+ clothGroup.scale.setScalar(.1+.9*smooth(26.4,27.5,t));
+ // Wind wobble on cloth
+ clothGroup.rotation.z=t>23.2&&t<29.4?Math.sin(t*9)*.045:Math.sin(t*.6)*.008;
+ brickGroup.visible=t>32;
+ brickGroup.position.y=.02*smooth(32.3,33.4,t);
+ gasket.visible=t>35;
+ canopy.visible=t>37.6;
+ canopy.scale.setScalar(.1+.9*smooth(37.6,39,t));
+ // Subtle cool blue glow inside during the science reveal.
+ if(t>40){inner.children[0].material=clayLight;} 
+ food.visible=t>47;
+ goat.visible=t>47;
+ if(goat.visible){goat.rotation.y=Math.sin(t*3)*.08;goat.position.x=2.1+Math.sin(t*2)*.08;}
+ // Slight dramatic push-in at the end
+ const zoom=smooth(43,49,t);
+ camera.position.z=11.5-zoom*1.7;
+ renderer.render(scene,camera);
+}
+requestAnimationFrame(animate);
+document.querySelector('#restart').onclick=()=>{start=performance.now();elapsed=0;paused=false;document.querySelector('#pause').textContent='Pause';};
+document.querySelector('#pause').onclick=()=>{paused=!paused;if(paused){pausedAt=performance.now();}else{start+=performance.now()-pausedAt;}document.querySelector('#pause').textContent=paused?'Play':'Pause';};
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+</script>
+</body>
+</html>
